@@ -22,8 +22,15 @@ def llm():
 
 
 @pytest.fixture(scope="session")
-def all_tools(llm):
-    return [
-        add, subtract, multiply, divide,
-        parse_numbers_code, create_parse_numbers_llm(llm),
-    ]
+def math_tools():
+    return [add, subtract, multiply, divide]
+
+
+@pytest.fixture(scope="session")
+def parse_tools(llm):
+    return [parse_numbers_code, create_parse_numbers_llm(llm)]
+
+
+@pytest.fixture(scope="session")
+def all_tools(math_tools, parse_tools):
+    return math_tools + parse_tools

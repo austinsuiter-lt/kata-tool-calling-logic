@@ -1,13 +1,13 @@
 # LangChain Tool Call Kata — Math Agent
 
-A TDD exercise for learning how LLMs choose and sequence tool calls. You write **zero Python logic**. Your only job: write the description strings that guide the LLM.
+A TDD exercise for learning how LLMs choose and sequence tool calls. You'll write tool descriptions that guide the LLM **and** wire together a two-agent pipeline.
 
 ## What You'll Learn
 
 1. How tool descriptions drive which tool an LLM calls
 2. How to differentiate similar tools through precise descriptions
-3. How the LLM sequences multi-step tool calls (parse, then compute)
-4. How to write an inner LLM prompt for a tool that uses an LLM internally
+3. How to write an inner LLM prompt for a tool that uses an LLM internally
+4. How to orchestrate two agents in a pipeline (parser → math)
 
 ## Prerequisites
 
@@ -36,7 +36,7 @@ All 8 tests will fail. Your goal is to make them all green.
 ```
 kata-tool-calling/
 ├── src/
-│   ├── agent.py           # DO NOT MODIFY — two-agent pipeline (parser → math)
+│   ├── agent.py           # EDIT THIS — implement run() to chain the two agents
 │   └── tools.py           # EDIT THIS — replace TODO descriptions with real ones
 ├── tests/
 │   └── test_agent.py      # DO NOT MODIFY — 8 tests that define expected behavior
@@ -51,13 +51,16 @@ kata-tool-calling/
 
 ## Rules
 
-- Only edit the `TODO` strings in `src/tools.py`. Nothing else.
-- Do not modify `src/agent.py`, `tests/`, or `conftest.py`.
+- Edit the `TODO` strings in `src/tools.py`.
+- Implement the `run()` function in `src/agent.py`.
+- Do not modify `build_parser`, `build_math_agent`, `tests/`, or `conftest.py`.
 - Read the test names and assertions to understand what behavior is expected.
 
 ## What You're Editing
 
-Open `src/tools.py`. Every tool has a description that currently says:
+### `src/tools.py` — Tool descriptions
+
+Every tool has a description that currently says:
 
 ```
 TODO: Describe when the LLM should call this tool.
@@ -69,49 +72,60 @@ The `parse_numbers_llm` tool also has an inner LLM prompt that says:
 TODO: Write a prompt that converts word-form numbers to digits.
 ```
 
-Replace each TODO with a real description. That's it.
+Replace each TODO with a real description.
+
+### `src/agent.py` — The `run()` function
+
+The file provides two factory functions you can use:
+
+- `build_parser(llm=..., tools=...)` — returns an async function `parse(query)` that returns `(tool_name, ParseResult | None)`
+- `build_math_agent(llm=..., tools=...)` — returns an async function `solve(query, numbers)` that returns `(tool_name, result)`
+
+The `run()` function has TODO steps guiding you to build and chain these agents, then return an `AgentResponse`.
 
 ## The Three Levels
 
-### Level 1: Arithmetic (4 tests)
+### Level 1: Math Agent (4 tests)
 
 Tests: `test_add`, `test_subtract`, `test_multiply`, `test_divide`
 
-Write descriptions for the four math tools so the LLM calls the right one for queries like "What is 5 + 3?" or "What is 144 / 12?"
+These tests call `build_math_agent` directly — no `run()` needed yet. Write descriptions for the four math tools so the LLM calls the right one for queries like "What is 5 + 3?" or "What is 144 / 12?"
 
 Think about: What information does the LLM need to distinguish `add` from `subtract`?
 
-### Level 2: Code-Based Parsing (2 tests)
+### Level 2: Parser Agent (2 tests)
 
-Tests: `test_parse_code_then_add`, `test_parse_code_then_multiply`
+Tests: `test_parse_code_extracts_digits`, `test_parse_llm_extracts_words`
 
-Write a description for `parse_numbers_code` so the LLM calls it **before** the math tool when numbers are embedded in prose like "I have the values 18 and 24. Please add them."
+These tests call `build_parser` directly — still no `run()` needed. Write descriptions for the two parse tools so the LLM picks the right one:
 
-Think about: How do you tell the LLM this tool extracts digit-form numbers from text, and that it should be called before doing math?
-
-### Level 3: LLM-Based Parsing (2 tests)
-
-Tests: `test_parse_llm_then_multiply`, `test_parse_llm_then_subtract`
-
-Write a description for `parse_numbers_llm` AND its inner LLM prompt so it handles word-form numbers like "twelve times eight" or "subtract five from twenty."
+- `parse_numbers_code` — for digit-form numbers in prose ("the values 18 and 24")
+- `parse_numbers_llm` — for word-form numbers ("twelve and eight")
 
 Think about:
-- How do you differentiate this from `parse_numbers_code`? (words vs digits)
+- How do you make the descriptions mutually exclusive so the LLM picks the right parser?
 - What prompt makes the inner LLM reliably return a list of numbers?
+
+### Level 3: Full Pipeline (2 tests)
+
+Tests: `test_pipeline_parse_code_then_add`, `test_pipeline_parse_llm_then_subtract`
+
+Now you implement `run()` in `src/agent.py`. These tests call `run()` and assert:
+- The correct parse tool was called **before** the math tool
+- The final answer is correct
+
+You need to use `build_parser` and `build_math_agent` to create the agents, call the parser first, pass its result to the math agent, and collect the tool names into an `AgentResponse`.
+
+Think about: How do you pass the parser's output to the math agent? Look at the function signatures.
 
 ## How It Works (background)
 
-The agent in `src/agent.py` uses **two separate agents** in a pipeline, mirroring the mini-router's classify → dispatch architecture:
+The agent in `src/agent.py` uses **two separate agents** in a pipeline:
 
-1. **Parser Agent** — Only sees the parse tools (`parse_numbers_code`, `parse_numbers_llm`). It decides whether numbers need extracting and calls the right parser. The raw tool output is then structured into a `ParseResult(first_number, second_number)` via `with_structured_output`. For straightforward queries like "What is 5 + 3?" it does nothing.
-2. **Math Agent** — Only sees the math tools (`add`, `subtract`, `multiply`, `divide`). It receives the original query plus the structured `first_number` / `second_number` from step 1 (if any) and calls the right operation. The tool's return value IS the final answer — no extra LLM call needed.
+1. **Parser Agent** (`build_parser`) — Only sees the parse tools (`parse_numbers_code`, `parse_numbers_llm`). It decides whether numbers need extracting and calls the right parser. The raw tool output is then structured into a `ParseResult(first_number, second_number)` via `with_structured_output`. For straightforward queries like "What is 5 + 3?" it does nothing.
+2. **Math Agent** (`build_math_agent`) — Only sees the math tools (`add`, `subtract`, `multiply`, `divide`). It receives the original query plus the structured `first_number` / `second_number` from step 1 (if any) and calls the right operation. The tool's return value IS the final answer.
 
 Tool call ordering is controlled by **architecture**, not by prompting. The parser always runs first because the code calls it first. Each agent only sees its own tools, so it can't make the wrong kind of call.
-
-The tests check three things:
-- The correct tool was called (via `tools_called`)
-- Tools were called in the right order (parse before math)
-- The final answer contains the expected number
 
 ## Hints
 
@@ -125,7 +139,7 @@ The LLM already knows what "add" and "multiply" mean. A clear, concise descripti
 <details>
 <summary>Hint 2: parse_numbers_code needs to say WHEN to use it</summary>
 
-Don't just describe what it does — describe the scenario that triggers it. The LLM needs to know "call me when numbers appear as digits in a sentence, before doing any math."
+Don't just describe what it does — describe the scenario that triggers it. The LLM needs to know "call me when numbers appear as digits in a sentence."
 
 </details>
 
@@ -144,8 +158,20 @@ The inner LLM call receives raw text like "twelve times eight." It needs to retu
 </details>
 
 <details>
-<summary>Hint 5: Stuck?</summary>
+<summary>Hint 5: Implementing run()</summary>
 
-A working reference is in `.solution/tools.py`. Compare the descriptions against yours.
+Follow the TODO steps. The tool filtering is done for you. You need to:
+1. Call `build_parser` and `build_math_agent` with the right tool lists
+2. `await` the parser, then `await` the math agent with the parser's result
+3. Collect tool names into a list and return an `AgentResponse`
+
+Look at the return types of the factory functions to understand what you get back.
+
+</details>
+
+<details>
+<summary>Hint 6: Stuck?</summary>
+
+A working reference is in `.solution/agent.py` and `.solution/tools.py`. Compare against yours.
 
 </details>
