@@ -106,19 +106,11 @@ async def run(
     parse_tools = [t for t in tools if t.name.startswith("parse")]
     math_tools = [t for t in tools if not t.name.startswith("parse")]
 
-    parse = build_parser(llm=llm, tools=parse_tools)
-    solve = build_math_agent(llm=llm, tools=math_tools)
+    # TODO Step 1: Build the parser and math agents using the factory functions above.
 
-    tools_called: list[str] = []
+    # TODO Step 2: Call the parser to check if the query needs number extraction.
 
-    # ── Parse ─────────────────────────────────────────────────
-    parse_tool, numbers = await parse(query)
-    if parse_tool:
-        tools_called.append(parse_tool)
+    # TODO Step 3: Call the math agent with the query and any parsed numbers.
 
-    # ── Solve ─────────────────────────────────────────────────
-    math_tool, result = await solve(query, numbers)
-    if math_tool:
-        tools_called.append(math_tool)
-
-    return AgentResponse(answer=result, tools_called=tools_called)
+    # TODO Step 4: Return an AgentResponse with the answer and the list of tools called.
+    raise NotImplementedError
