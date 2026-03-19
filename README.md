@@ -17,7 +17,7 @@ A TDD exercise for learning how LLMs choose and sequence tool calls. You write *
 ## Setup
 
 ```bash
-cd kata-tool-calling
+cd kata-tool-calling-logic
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # fill in your Azure OpenAI credentials
